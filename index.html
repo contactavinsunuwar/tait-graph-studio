@@ -1,0 +1,225 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tait graph studio</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f5;color:#193734;font:16px/1.48 system-ui,sans-serif}main,header{max-width:1120px;margin:auto;padding:18px clamp(14px,4vw,52px)}header{border-bottom:1px solid #bccdc5;color:#396359;font-weight:700;letter-spacing:.1em}h1,h2,h3{font-family:Georgia,serif;font-weight:400;margin:.1em 0 .4em}h1{font-size:clamp(2.5rem,6vw,4rem)}h2{font-size:1.6rem}p{margin:.4em 0 .8em}section{background:white;border:1px solid #c5d5cd;border-radius:12px;padding:18px;margin-bottom:14px}article{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:14px}select,button,textarea{font:inherit;padding:.45rem .65rem;border-radius:6px;border:1px solid #8da69e;color:inherit;background:white;max-width:100%}button{cursor:pointer}button.primary{background:#185b4e;color:white}button:disabled{opacity:.55;cursor:default}label{display:block;margin:9px 0 3px;font-weight:600}select,textarea{width:100%}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}.graph{width:100%;height:auto;display:block;max-height:360px;background:#f5f9f7}.stat{font:2.8rem Georgia,serif;color:#136351}.sub,small{color:#506963}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 5px;border-bottom:1px solid #d7e1da}summary{cursor:pointer}textarea{height:100px}.scroll{overflow:auto}button:focus-visible,select:focus-visible{outline:3px solid #d68838}footer{padding:10px 0} @media(max-width:700px){article{grid-template-columns:1fr}section{padding:12px}header,main{padding:12px}}
+</style></head><body><header>SNARKS / GRAPH THEORY</header><main><h1>Tait graph studio</h1>
+<p>Build a plane cubic graph and follow its coloring count down to K₄.</p><noscript><section>This calculator needs JavaScript. Download this HTML and open it in a browser to enable graph construction and counting.</section></noscript>
+<article><section><label for="preset">Starting graph</label><select id="preset"><option>K₄</option><option>Triangular prism</option><option>Cube</option><option>Pentagonal prism</option><option>Hexagonal prism</option><option>Petersen graph</option></select>
+<h2 id="title">K₄</h2><svg id="plot" class="graph" viewBox="0 0 420 315" role="group" aria-label="Graph drawing"></svg><small id="shape"></small><div class="row"><button id="undo">Undo build</button><button id="reset">Reset to K₄</button></div></section>
+<section><h2>Build a graph</h2><label for="op">Operation</label><select id="op"><option value="D">Δ-add · expand a vertex</option><option value="H">H-add · join two disjoint edges</option></select><button id="apply" class="primary">Apply move</button><p id="hint" aria-live="polite" class="sub"></p><hr>
+<h2>Tait number</h2><div class="stat" id="number" aria-live="polite">—</div><small id="perm"></small><p id="status" role="status"></p><button id="cancel" hidden>Cancel count</button><button id="retry" hidden>Calculate again</button></section></article>
+<section><h2>Reduction chain</h2><p id="context">Each row records a reduction toward K₄.</p><div class="scroll"><table><thead><tr><th>Vertices</th><th>Reduction</th><th>Named Tait count</th><th>Change</th></tr></thead><tbody id="rows"></tbody></table></div><details id="inspection" hidden><summary>Inspect a reduction</summary><label for="pickStep">Step</label><select id="pickStep"></select><svg id="stepPlot" class="graph" viewBox="0 0 420 315" role="img" aria-label="Graph before reduction"></svg><p id="stepText"></p></details></section>
+<section><h2>Complete example catalog</h2><p>Browse nonisomorphic graphs by order. Examples are generated sequentially on demand. Choose a graph to build from it or see its chain.</p><label for="order">Number of vertices</label><select id="order"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option><option>22</option><option>24</option><option>26</option><option>28</option><option>30</option><option>32</option><option>34</option><option>36</option><option>38</option><option>40</option></select><small id="total"></small><div class="row"><button id="prev">Previous</button><button id="next">Next example</button><button id="halt" hidden>Stop generation</button></div><p id="catStatus" role="status"></p><small>Published totals from <a href="https://users.cecs.anu.edu.au/~bdm/papers/plantri-full.pdf">Brinkmann &amp; McKay, Table 1</a>.</small></section>
+<section><details><summary>Calculate from a custom edge list</summary><p>One pair of labels per line. An edge list has no supplied embedding; the two-move builder uses embedded examples and graphs you construct.</p><label for="input">Edges</label><textarea id="input"></textarea><button id="import">Calculate edge list</button><p id="error" role="status"></p></details></section></main>
+<script id="engine" type="text/plain">
+
+function vertices(e){return [...new Set(e.flat())]}
+function adj(e){const m=new Map();for(const [a,b] of e){if(!m.has(a))m.set(a,[]);if(!m.has(b))m.set(b,[]);m.get(a).push(b);m.get(b).push(a)}return m}
+function connected3(e){
+ const g=adj(e),v=[...g.keys()];
+ for(let i=0;i<v.length;i++)for(let j=i+1;j<v.length;j++){
+  const seen=new Set([v[i],v[j]]), stack=[v.find(x=>!seen.has(x))];seen.add(stack[0]);
+  while(stack.length){for(const w of g.get(stack.pop()))if(!seen.has(w)){seen.add(w);stack.push(w)}}
+  if(seen.size!==v.length)return false;
+ }return true
+}
+function reduce(e){
+ const g=adj(e);
+ for(const [x,y] of e){const a=g.get(x).filter(w=>w!==y),b=g.get(y).filter(w=>w!==x),tri=a.some(w=>b.includes(w));
+  if(g.get(a[0]).includes(a[1])||g.get(b[0]).includes(b[1]))continue;
+  if(a.every(w=>b.includes(w)))continue;
+  const rest=e.filter(p=>!p.includes(x)&&!p.includes(y)),smaller=rest.concat([a,b]);
+  if(connected3(smaller))return {smaller,rest,ends:a.concat(b),x,y,tri};
+ }throw Error('Could not certify a reduction.')
+}
+function count(edges,ends=[]){
+ const v=vertices(edges).concat(ends).filter((x,i,a)=>a.indexOf(x)===i),id=new Map(v.map((x,i)=>[x,i]));
+ const es=edges.map(p=>p.map(x=>id.get(x)));
+ ends.forEach((x,i)=>es.push([id.get(x),v.length+i]));
+ const masks=new Uint8Array(v.length+ends.length),bins=[0n,0n,0n,0n],free=es.slice();
+ function visit(k){
+  if(k===free.length){let row=0;if(ends.length){const [a,b,c]=masks.slice(v.length);row=a===b?(a===c?0:1):(a===c?2:3)}bins[row]++;return}
+  let best=k,min=4;
+  for(let j=k;j<free.length;j++){const [a,b]=free[j],bits=7&~(masks[a]|masks[b]),n=(bits&1)+((bits>>1)&1)+(bits>>2);if(!n)return;if(n<min){min=n;best=j}}
+  [free[k],free[best]]=[free[best],free[k]];const [a,b]=free[k];
+  for(const bit of [1,2,4])if(!((masks[a]|masks[b])&bit)){masks[a]|=bit;masks[b]|=bit;visit(k+1);masks[a]^=bit;masks[b]^=bit}
+  ;[free[k],free[best]]=[free[best],free[k]]
+ }visit(0);return bins
+}
+function solve(e,progress,known=[]){
+ if(!connected3(e))return {steps:[],num:count(e)[0].toString(),direct:true};
+ let current=e,history=[];
+ for(const [x,y] of known.slice().reverse()){
+  const g=adj(current),a=g.get(x).filter(v=>v!==y),b=g.get(y).filter(v=>v!==x);
+  const rest=current.filter(p=>!p.includes(x)&&!p.includes(y)),smaller=rest.concat([a,b]);
+  history.push({x,y,ends:a.concat(b),tri:a.some(v=>b.includes(v)),rest,smaller});
+  current=smaller;
+ }while(vertices(current).length>4){const r=reduce(current);history.push(r);current=r.smaller}
+ let t=6n;const steps=[];for(const r of history.reverse()){
+  progress('Counting step '+(steps.length+1)+' of '+history.length+'…');
+  let bins;if(!r.tri){bins=count(r.rest,r.ends);if(t!==bins[0]+bins[1])throw Error('Boundary consistency check failed.');t=bins[2]+bins[3]}
+  steps.push({x:r.x,y:r.y,smaller:r.smaller,kind:r.tri?'Δ-add':'H-add',edge:r.x+'–'+r.y,ends:r.ends,num:String(t),bins:bins?.map(String)})
+ }return {steps,num:String(t)}
+}
+
+
+</script>
+<script id="maps" type="text/javascript">
+const tetra=[[0,1,2],[0,3,1],[1,3,2],[2,3,0]];
+const census=[1,1,2,5,14,50,233,1249,7595,49566,339722,2406841,17490241,129664753,977526957,7475907149,57896349553,453382272049,3585853662949];
+function prismFaces(n){
+ const a=Array.from({length:n},(_,i)=>i),b=a.map(i=>i+n);
+ return [a,b.slice().reverse(),...a.map((i)=>{const j=(i+1)%n;return [j,i,b[i],b[j]]})]
+}
+function key(a,b){return a<b?a+','+b:b+','+a}
+function edgesOf(F){const e=[];for(const f of F)f.forEach((a,i)=>{const b=f[(i+1)%f.length];if(a<b)e.push([a,b])});return e}
+function splitFace(F,index,i,j){
+ const f=F[index],x=Math.max(...F.flat())+1,y=x+1, marks=new Map();
+ for(const [at,v] of [[i,x],[j,y]])marks.set(key(f[at],f[(at+1)%f.length]),v);
+ const result=F.map(face=>face.flatMap((a,t)=>{const id=marks.get(key(a,face[(t+1)%face.length]));return id===undefined?[a]:[a,id]}));
+ const s=result[index],p=s.indexOf(x),q=s.indexOf(y),rot=s.slice(p).concat(s.slice(0,p)),end=rot.indexOf(y);
+ result.splice(index,1,rot.slice(0,end+1),rot.slice(end).concat(x));return result
+}
+function options(F,face,mode){
+ const out=[],f=F[face];for(let i=0;i<f.length;i++)for(let j=i+1;j<f.length;j++){
+ const adjacent=j===i+1||j-i===f.length-1;if((mode==='D')===adjacent)out.push([i,j])}return out
+}
+// A rooted oriented edge determines a traversal of the embedded cubic graph.
+// Minimize over both orientations to identify mirror images as well.
+function canonical(F){
+ const E=edgesOf(F),n=2*E.length/3,rotation=Array.from({length:n},()=>new Map());
+ for(const f of F)for(let i=0;i<f.length;i++){const v=f[i];rotation[v].set(f[(i+f.length-1)%f.length],f[(i+1)%f.length])}
+ const rings=rotation.map(m=>{const a=m.keys().next().value,b=m.get(a);return [a,b,m.get(b)]});
+ let best=null,labels;
+ for(const [a,b] of E)for(const [r,s] of [[a,b],[b,a]])for(const dir of [1,-1]){
+  const id=Array(n).fill(-1),q=[r],incoming=[s];id[r]=0;let code='';
+  for(let i=0;i<q.length;i++){const u=q[i],ring=rings[u],at=ring.indexOf(incoming[i]);
+   for(let j=0;j<3;j++){const v=ring[(at+dir*j+3)%3];if(id[v]<0){id[v]=q.length;q.push(v);incoming.push(u)}code+=String.fromCharCode(65+id[v])}
+  }if(best===null||code<best){best=code;labels=id}
+ }return {code:best,labels}
+}
+function canonicalParent(F,labels){
+ const dual=F.map(()=>new Set()),sides=new Map();
+ F.forEach((f,k)=>f.forEach((a,i)=>{const b=f[(i+1)%f.length],id=key(a,b);if(sides.has(id)){const l=sides.get(id);dual[k].add(l);dual[l].add(k)}else sides.set(id,k)}));
+ const ordered=edgesOf(F).sort((u,v)=>rank(u)-rank(v));function rank([a,b]){return Math.min(labels[a],labels[b])*labels.length+Math.max(labels[a],labels[b])}
+ for(const [x,y]of ordered){
+  const pair=[];F.forEach((f,k)=>{const i=f.indexOf(x);if(i>=0&&(f[(i+1)%f.length]===y||f[(i+f.length-1)%f.length]===y))pair.push(k)});
+  if([...dual[pair[0]]].filter(w=>dual[pair[1]].has(w)).length!==2)continue;
+  const [i,j]=pair;
+  // Merge the faces on either side of xy, then suppress x and y.
+  function otherPath(f){let t=f.indexOf(x);if(f[(t+1)%f.length]!==y)t=f.indexOf(y);return Array.from({length:f.length-2},(_,k)=>f[(t+2+k)%f.length])}
+  const parent=F.filter((f,k)=>k!==i&&k!==j).map(f=>f.filter(v=>v!==x&&v!==y));parent.push(otherPath(F[i]).concat(otherPath(F[j])));
+  const ren=new Map([...new Set(parent.flat())].map((v,k)=>[v,k]));return parent.map(f=>f.map(v=>ren.get(v)))
+ }throw Error('No admissible parent')
+}
+function* catalog(order,F=tetra){
+ const n=2*F.length-4;if(n===order){yield F;return}
+ const seen=new Set(),parent=canonical(F).code;
+ for(let k=0;k<F.length;k++)for(let i=0;i<F[k].length;i++)for(let j=i+1;j<F[k].length;j++){
+ const child=splitFace(F,k,i,j),c=canonical(child);if(seen.has(c.code))continue;seen.add(c.code);
+ if(canonical(canonicalParent(child,c.labels)).code===parent)yield* catalog(order,child)
+ }
+}
+
+</script>
+<script id="client" type="text/javascript">
+'use strict';
+const $=id=>document.getElementById(id);
+function opt(select,items){select.replaceChildren(...items.map(([value,text])=>new Option(text,value)))}
+let state,undo=[],calc=null,epoch=0,steps=[],drawn=[],cat=null,pages=[],page=-1,genEpoch=0;
+function named(F){return edgesOf(F).map(p=>p.map(String))}
+function load(F,title,edges=null,known=[]){state={F,title,e:edges||named(F),known};$('title').textContent=title;$('undo').disabled=!undo.length;controls();calculate()}
+function preset(){undo=[];const i=$('preset').selectedIndex;
+ if(i===5){const e=[];for(let j=0;j<5;j++)e.push(['a'+j,'a'+((j+1)%5)],['b'+j,'b'+((j+2)%5)],['a'+j,'b'+j]);load(null,'Petersen graph',e)}
+ else load(i===0?tetra:prismFaces([0,3,4,5,6][i]),$('preset').value)}
+function model(F,e){
+ const ids=[...new Set(e.flat())],pos=new Map(),outer=F?F.reduce((a,b)=>a.length>=b.length?a:b).map(String):ids;
+ outer.forEach((v,i)=>{const a=(i/outer.length)*Math.PI*2-Math.PI/2;pos.set(v,[210+162*Math.cos(a),158+136*Math.sin(a)])});
+ const g=new Map(ids.map(v=>[v,[]]));for(const [a,b]of e){g.get(a).push(b);g.get(b).push(a)}
+ const inner=ids.filter(v=>!pos.has(v));inner.forEach(v=>pos.set(v,[210,158]));
+ for(let k=0;k<3000&&inner.length;k++){let err=0;for(const v of inner){const pts=g.get(v).map(u=>pos.get(u)),p=[0,1].map(i=>pts.reduce((a,b)=>a+b[i],0)/pts.length);err=Math.max(err,...p.map((a,i)=>Math.abs(a-pos.get(v)[i])));pos.set(v,p)}if(err<.00001)break}return pos
+}
+function graph(svg,F,e,high=[],nodes=[]){
+ const pos=model(F,e);svg.replaceChildren();const same=(p,q)=>p.map(String).every(v=>q.map(String).includes(v));
+ function mark(tag,attrs){const t=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs))t.setAttribute(k,v);svg.append(t);return t}
+ const interactive=svg.id==='plot' && !!F;
+ function target(tag,attrs,label,action,pressed){
+   const el=mark(tag,{...attrs,role:'button',tabindex:0,'aria-label':label,'aria-pressed':pressed,style:'cursor:pointer'});
+   el.onclick=action;
+   el.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();action();Array.from(svg.querySelectorAll('[role=button]')).find(t=>t.getAttribute('aria-label')===label)?.focus()}};
+ }
+ for(const p of e){
+   const [a,b]=p.map(v=>pos.get(v)),on=high.some(q=>same(p,q));
+   const coords={x1:a[0],y1:a[1],x2:b[0],y2:b[1]};
+   const hMode=interactive && $('op').value==='H';
+   const eligible=hMode && legal.some(m=>matches(m,p));
+   mark('line',{...coords,stroke:on?'#bd4f24':hMode&&!eligible?'#afbfba':'#38665b','stroke-width':on?5:2.3});
+   if(eligible||on&&hMode)target('line',{...coords,stroke:'transparent','stroke-width':16},'Edge '+p.join('–'),()=>pickEdge(p),on);
+ }
+ for(const [v,[x,y]]of pos){
+   const on=nodes.includes(v);
+   mark('circle',{cx:x,cy:y,r:on?6:3.8,fill:on?'#bd4f24':'#123b33','pointer-events':'none'});
+   mark('text',{x:x+5,y:y-5,'font-size':12,stroke:'white','stroke-width':3,'paint-order':'stroke','pointer-events':'none'}).textContent=v;
+   if(interactive && $('op').value==='D')target('circle',{cx:x,cy:y,r:13,fill:'transparent'},'Vertex '+v,()=>{vertex=Number(v);redraw()},on);
+ }
+}
+let vertex=null,picked=[],moves=[],legal=[];
+function edgeKey(p){return p.map(Number).sort((a,b)=>a-b).join(',')}
+function matches(m,p){return m.keys.includes(edgeKey(p))}
+function pickEdge(p){
+ const index=picked.findIndex(q=>edgeKey(p)===edgeKey(q));
+ if(index>=0)picked.splice(index,1);
+ else if(picked.length<2 && legal.some(m=>matches(m,p)))picked.push(p);
+ redraw()
+}
+function selection(){
+ const F=state.F;if(!F)return {};
+ if($('op').value==='D' && vertex!==null){
+   const k=F.findIndex(f=>f.includes(vertex)),f=F[k],i=f.indexOf(vertex);
+   return {k,i,j:(i+f.length-1)%f.length}
+ }
+ return picked.length===2?legal[0]||{}:{}
+}
+function redraw(){
+ legal=moves.filter(m=>picked.every(p=>matches(m,p)));
+ graph($('plot'),state.F,state.e,picked,vertex===null?[]:[String(vertex)]);
+ $('apply').disabled=selection().i===undefined;
+ $('shape').textContent=new Set(state.e.flat()).size+' vertices · '+state.e.length+' edges'+(state.F?' · '+state.F.length+' faces':' · schematic drawing');
+ $('hint').textContent=!state.F?'Choose an embedded example to use the builder.':
+ $('op').value==='D'?(vertex===null?'Tap a vertex in the drawing to expand it.':'Vertex '+vertex+' selected. Apply the move or choose another vertex.'):
+ !moves.length?'Every face is triangular. Use a Δ-add first.':
+ !picked.length?'Tap a dark edge in the drawing to begin.':
+ picked.length===1?'Edge '+picked[0].join('–')+' selected. Tap a second dark edge on the same face. Tap the selected edge to clear it.':
+ 'Selected edges '+picked.map(p=>p.join('–')).join(' and ')+'. Apply the move or tap a selected edge to clear it.';
+}
+function controls(){
+ const F=state.F;vertex=null;picked=[];moves=[];$('op').disabled=!F;
+ if(F && $('op').value==='H')F.forEach((f,k)=>{
+   const keys=f.map((v,i)=>edgeKey([v,f[(i+1)%f.length]]));
+   for(const [i,j] of options(F,k,'H'))moves.push({k,i,j,keys:[keys[i],keys[j]]});
+ });
+ redraw()
+}
+function task(code){const u=URL.createObjectURL(new Blob([code],{type:'application/javascript'}));try{return new Worker(u)}finally{URL.revokeObjectURL(u)}}
+function stop(){if(calc)calc.terminate();calc=null;epoch++;$('cancel').hidden=true}
+function calculate(){stop();const id=epoch;$('retry').hidden=true;$('cancel').hidden=false;$('number').textContent='…';$('perm').textContent='';$('status').textContent='Counting…';$('rows').replaceChildren();$('inspection').hidden=true;$('context').textContent='Finding the reduction chain…';
+ const fail=m=>{stop();$('retry').hidden=false;$('number').textContent='—';$('status').textContent=m;$('context').textContent='No completed chain.'};
+ try{calc=task($('engine').textContent+'\nonmessage=({data:d})=>{try{postMessage(solve(d.e,m=>postMessage({progress:m}),d.known))}catch(e){postMessage({error:e.message})}}');calc.onerror=ev=>fail(ev.message||'Worker unavailable. Open the downloaded HTML in a standalone browser.');calc.onmessage=({data:d})=>{if(id!==epoch)return;if(d.progress){$('status').textContent=d.progress;return}if(d.error){fail(d.error);return}stop();$('number').textContent=d.num;$('perm').textContent=String(BigInt(d.num)/6n)+' up to color permutation';$('status').textContent='Exact count complete.';showChain(d)};calc.postMessage({e:state.e,known:state.known})}catch(e){fail('This viewer cannot run the counting worker. Open the downloaded HTML in a browser.')}}
+function reducedFaces(F,x,y){if(!F)return null;x=Number(x);y=Number(y);const paths=[],out=[];
+ for(const f of F){let i=f.findIndex((u,i)=>(u===x&&f[(i+1)%f.length]===y)||(u===y&&f[(i+1)%f.length]===x));if(i>=0)paths.push(Array.from({length:f.length-2},(_,j)=>f[(i+j+2)%f.length]));else out.push(f.filter(v=>v!==x&&v!==y))}
+ return [...out,paths.flat()]}
+function showChain(d){$('context').textContent=d.direct?'Direct enumeration. This input is outside the 3-connected class.':d.steps.length?'Read downward from your graph to K₄. Select a step to inspect the edge and count.':'K₄ is the base case: 6 named colorings.';
+ steps=d.steps.slice().reverse();drawn=[];let e=state.e,F=state.F;
+ steps.forEach((s,i)=>{const to=steps[i+1]?.num||'6',diff=BigInt(to)-BigInt(s.num),tr=$('rows').insertRow();[new Set(e.flat()).size+' → '+(new Set(e.flat()).size-2),(s.kind==='Δ-add'?'Δ-contract':'H-remove')+' '+s.edge,s.num+' → '+to,(diff>0n?'+':'')+diff].forEach(t=>tr.insertCell().textContent=t);drawn.push({e,F});e=s.smaller;F=reducedFaces(F,s.x,s.y)});
+ if(steps.length){$('inspection').hidden=false;$('inspection').open=true;opt($('pickStep'),steps.map((s,i)=>[i,(i+1)+'. '+(s.kind==='Δ-add'?'Contract triangle at ':'Remove ')+s.edge]));inspect()}}
+function inspect(){const i=Number($('pickStep').value),s=steps[i],m=drawn[i];graph($('stepPlot'),m.F,m.e,[[s.x,s.y]]);$('stepText').textContent=s.bins?'Ends '+s.ends.join(', ')+'. (A, B, C, D) = ('+s.bins.join(', ')+'). Before: C + D. After: A + B.':'The highlighted edge belongs to a triangle. Contraction preserves every coloring.'}
+$('apply').onclick=()=>{const {k,i,j}=selection();if(i===undefined)return;undo.push(state);const f=splitFace(state.F,k,i,j),y=Math.max(...f.flat());$('preset').selectedIndex=-1;load(f,'Built graph · '+(y+1)+' vertices',null,[...state.known,[String(y-1),String(y)]])};
+$('undo').onclick=()=>{const s=undo.pop();if(s)load(s.F,s.title,s.e,s.known)};$('reset').onclick=()=>{$('preset').selectedIndex=0;preset()};$('preset').onchange=preset;$('op').onchange=controls;$('pickStep').onchange=inspect;$('retry').onclick=calculate;$('cancel').onclick=()=>{stop();$('number').textContent='—';$('status').textContent='Canceled.';$('retry').hidden=false};
+$('import').onclick=()=>{try{const e=$('input').value.trim().split(/\n/).map(s=>s.trim().split(/\s+/));const deg=new Map(),used=new Set();for(const p of e){if(p.length!==2||p[0]===p[1])throw Error('Each line must contain two different labels.');const k=JSON.stringify([...p].sort());if(used.has(k))throw Error('Repeated edge.');used.add(k);for(const v of p)deg.set(v,(deg.get(v)||0)+1)}for(const [v,d]of deg)if(d!==3)throw Error('Vertex '+v+' has degree '+d+'. All degrees must be three.');$('error').textContent='';undo=[];$('preset').selectedIndex=-1;load(null,'Custom graph',e)}catch(e){$('error').textContent=e.message}};
+function browse(i){page=i;undo=[];$('preset').selectedIndex=-1;load(pages[i],'Catalog · '+$('order').value+' vertices · example '+(i+1));$('catStatus').textContent='Example '+(i+1);$('prev').disabled=i<=0;$('next').disabled=i+1>=census[(+$('order').value-4)/2]}
+function resetCat(){if(cat)cat.terminate();cat=null;genEpoch++;pages=[];page=-1;$('halt').hidden=true;$('prev').disabled=true;$('next').disabled=false;$('total').textContent=census[(+$('order').value-4)/2].toLocaleString()+' isomorphism classes at this order.';$('catStatus').textContent='Choose Next example to begin.'}
+$('order').onchange=resetCat;$('halt').onclick=()=>{resetCat();$('catStatus').textContent='Generation stopped; browsing will restart at example 1.'};$('prev').onclick=()=>browse(page-1);
+$('next').onclick=()=>{if(page+1<pages.length){browse(page+1);return}const token=genEpoch;try{if(!cat){cat=task($('maps').textContent+'\nlet iterator;onmessage=({data:n})=>{try{iterator??=catalog(n);postMessage(iterator.next())}catch(e){postMessage({error:e.message})}}');cat.onerror=()=>{resetCat();$('catStatus').textContent='Generator unavailable. Open the HTML in a browser.'};cat.onmessage=({data:d})=>{if(token!==genEpoch)return;$('halt').hidden=true;if(d.error||d.done){$('catStatus').textContent=d.error||'End of this order.';return}pages.push(d.value);browse(pages.length-1)}}
+ $('next').disabled=true;$('prev').disabled=true;$('halt').hidden=false;$('catStatus').textContent='Generating next isomorphism class…';cat.postMessage(Number($('order').value))}catch(e){resetCat();$('catStatus').textContent=e.message}};
+resetCat();preset();
+
+</script>
+</body></html>
